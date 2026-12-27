@@ -2,8 +2,27 @@ import AppKit
 
 enum Request: Int32 {
   case reload = 1
-  case picker, status
+  case picker, status, quit
   static let portName = "io.github.nagy135.keybind-launcher" as CFString
+
+  // Only an explicit launch from Applications should restart a stopped agent.
+  static func openFromApplication() throws {
+    if CFMessagePortCreateRemote(nil, portName) == nil {
+      let start = Process()
+      start.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+      start.arguments = ["kickstart", "gui/\(getuid())/\(portName)"]
+      try start.run()
+      start.waitUntilExit()
+      guard start.terminationStatus == 0 else {
+        throw Failure("Could not start the login agent. Run scripts/install.sh to reinstall it.")
+      }
+      for _ in 0..<60 {
+        if CFMessagePortCreateRemote(nil, portName) != nil { break }
+        Thread.sleep(forTimeInterval: 0.05)
+      }
+    }
+    _ = try Request.picker.send()
+  }
 
   func send() throws -> String {
     guard let remote = CFMessagePortCreateRemote(nil, Self.portName) else {
@@ -33,6 +52,19 @@ final class Launcher {
   private var pending: DispatchWorkItem?
   private var lastError: String?
   private var port: CFMessagePort?
+  private lazy var statusMenu = StatusMenu(
+    onShow: { [weak self] in self?.showPicker() },
+    onQuit: { [weak self] in self?.quit() })
+
+  private func quit() {
+    // Let AppKit finish menu tracking or send the IPC reply before exiting.
+    DispatchQueue.main.async { NSApp.terminate(nil) }
+  }
+
+  private func showPicker() {
+    guard !entries.isEmpty, !picker.isVisible else { return }
+    picker.show(entries)
+  }
 
   init() throws {
     keys = try HotKeys()
@@ -48,7 +80,7 @@ final class Launcher {
 
   func press(_ key: Shortcut) {
     if key == pickerShortcut {
-      if picker.isVisible { picker.orderOut(nil) } else { picker.show(entries) }
+      if picker.isVisible { picker.orderOut(nil) } else { showPicker() }
     } else if picker.isVisible && picker.state.byKey {
       picker.state.query = key.name
     } else if let entry = entries.first(where: { $0.binding.shortcut == key }) {
@@ -58,6 +90,7 @@ final class Launcher {
 
   @discardableResult
   func reload() -> String {
+    defer { statusMenu.update(shortcut: pickerShortcut) }
     fileWatch?.cancel()
     fileWatch = watch(Config.file)
     do {
@@ -88,10 +121,15 @@ final class Launcher {
   private func handle(_ id: Int32) -> String {
     switch Request(rawValue: id) {
     case .reload: return reload()
-    case .status: return status
+    case .status:
+      let visible = statusMenu.item.isVisible && statusMenu.item.button?.window?.isVisible == true
+      return status + "\nMenu bar: " + (visible ? "visible" : "hidden")
+    case .quit:
+      quit()
+      return "Quitting Keybind Launcher"
     case .picker:
       guard !entries.isEmpty else { return status }
-      if !picker.isVisible { picker.show(entries) }
+      showPicker()
       return "Picker opened"
     case nil: return "Error: Unknown request"
     }

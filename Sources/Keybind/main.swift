@@ -1,6 +1,6 @@
 import AppKit
 
-let usage = "Usage: keybind run | validate | list | reload | picker | status"
+let usage = "Usage: keybind run | validate | list | reload | picker | status | quit"
 do {
   switch Array(CommandLine.arguments.dropFirst()) {
   case ["run"]:
@@ -19,11 +19,12 @@ do {
     for binding in config.bindings { print("\(binding.shortcut.name)\t\(binding.title)") }
   case ["reload"]: print(try Request.reload.send())
   case ["picker"]: print(try Request.picker.send())
+  case ["quit"]: print(try Request.quit.send())
   case ["status"]: print(try Request.status.send())
   case [] where Bundle.main.bundleURL.pathExtension == "app":
     // Finder and Raycast open a short-lived client. Only launchd owns hotkeys.
     do {
-      _ = try Request.picker.send()
+      try Request.openFromApplication()
     } catch {
       let app = NSApplication.shared
       app.activate()

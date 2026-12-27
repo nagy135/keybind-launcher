@@ -12,7 +12,9 @@ cd keybind-launcher
 ./scripts/install.sh
 ```
 
-This installs `~/.local/bin/keybind`, creates the example config if missing, and starts a per-user launchd agent at login. Run the same script to update. Open **Keybind Launcher** from Raycast, Spotlight or Finder to show the picker. The installer places the app in `/Applications` (or `~/Applications` if needed). It asks the running agent to open the picker and then exits. The agent has no Dock icon. It registers specific shortcuts with macOS and requires no global keystroke monitor.
+This installs `~/.local/bin/keybind`, creates the example config if missing, and starts a per-user launchd agent at login. Run the same script to update. Open **Keybind Launcher** from Raycast, Spotlight or Finder to show the picker. The installer places the app in `/Applications` (or `~/Applications` if needed). The agent has no Dock icon. It registers specific shortcuts with macOS and requires no global keystroke monitor.
+
+The **⌘** icon in the menu bar indicates that Keybind Launcher is running. Click it for **Show Picker** or **Quit Keybind Launcher**. Quitting releases the shortcuts until you reopen the app from Raycast, Spotlight or Finder, or log in again. The login agent automatically restarts after a crash.
 
 | Starter shortcut | Action |
 | --- | --- |
@@ -64,6 +66,7 @@ args = ["--today"]
 ~/.local/bin/keybind list      # Show configured shortcuts
 ~/.local/bin/keybind reload    # Apply changes immediately
 ~/.local/bin/keybind picker    # Show the picker
+~/.local/bin/keybind quit      # Quit the agent and release its shortcuts
 ```
 
 For development use `swift test` and `swift run keybind run` with the installed agent stopped. Runtime errors go to `~/Library/Logs/keybind.log` under launchd.

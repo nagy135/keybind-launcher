@@ -1,0 +1,43 @@
+import AppKit
+
+final class StatusMenu: NSObject {
+  let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+  private let show = NSMenuItem(
+    title: "Show Picker", action: #selector(showPicker), keyEquivalent: "")
+  private let onShow: () -> Void
+  private let onQuit: () -> Void
+
+  init(onShow: @escaping () -> Void, onQuit: @escaping () -> Void) {
+    self.onShow = onShow
+    self.onQuit = onQuit
+    super.init()
+    let name = "Keybind Launcher"
+    let image = NSImage(systemSymbolName: "command", accessibilityDescription: name)
+    image?.isTemplate = true
+    item.button?.image = image
+    item.button?.toolTip = name
+    item.button?.setAccessibilityLabel(name)
+
+    let menu = NSMenu(title: name)
+    menu.autoenablesItems = false
+    menu.addItem(withTitle: name, action: nil, keyEquivalent: "").isEnabled = false
+    show.target = self
+    menu.addItem(show)
+    menu.addItem(.separator())
+    let quit = menu.addItem(
+      withTitle: "Quit Keybind Launcher", action: #selector(quitLauncher),
+      keyEquivalent: "q")
+    quit.target = self
+    item.menu = menu
+  }
+
+  func update(shortcut: Shortcut?) {
+    show.isEnabled = shortcut != nil
+    show.title = shortcut.map { "Show Picker   " + $0.caps.joined() } ?? "Show Picker"
+  }
+
+  @objc private func showPicker() { onShow() }
+  @objc private func quitLauncher() { onQuit() }
+
+  deinit { NSStatusBar.system.removeStatusItem(item) }
+}

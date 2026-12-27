@@ -1,8 +1,28 @@
+import AppKit
 import XCTest
 
 @testable import Keybind
 
 final class KeybindTests: XCTestCase {
+  @MainActor
+  func testStatusMenu() throws {
+    _ = NSApplication.shared
+    var actions = [String]()
+    let status = StatusMenu(onShow: { actions.append("show") }, onQuit: { actions.append("quit") })
+    let menu = try XCTUnwrap(status.item.menu)
+    XCTAssertNotNil(status.item.button?.image)
+    status.update(shortcut: nil)
+    let show = try XCTUnwrap(menu.item(withTitle: "Show Picker"))
+    XCTAssertFalse(show.isEnabled)
+    status.update(shortcut: try Shortcut("ctrl+alt+cmd+k"))
+    XCTAssertTrue(show.isEnabled)
+    XCTAssertTrue(show.title.contains("⌃⌥⌘K"))
+    menu.performActionForItem(at: menu.index(of: show))
+    let quit = try XCTUnwrap(menu.item(withTitle: "Quit Keybind Launcher"))
+    menu.performActionForItem(at: menu.index(of: quit))
+    XCTAssertEqual(actions, ["show", "quit"])
+  }
+
   func testNormalization() throws {
     let key = try Shortcut(" Cmd + Option + K ")
     XCTAssertEqual(key, try Shortcut("alt+command+k"))
