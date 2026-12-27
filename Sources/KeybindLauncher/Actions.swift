@@ -1,7 +1,7 @@
 import AppKit
 
 func report(_ message: String) {
-  FileHandle.standardError.write(Data("keybind: \(message)\n".utf8))
+  FileHandle.standardError.write(Data("keybind-launcher: \(message)\n".utf8))
 }
 
 struct AppInfo {

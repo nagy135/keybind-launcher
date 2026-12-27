@@ -70,7 +70,7 @@ private struct PickerView: View {
       HStack(spacing: 16) {
         Text(state.byKey ? "⇥  Search actions" : "⇥  Search shortcuts")
         Spacer()
-        Text("↑ ↓  Select")
+        Text("↑ ↓  or  ⌃J ⌃K  Select")
         Text("↩  Run")
       }
       .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
@@ -179,8 +179,8 @@ final class Picker: NSPanel {
       if state.matches.indices.contains(state.selection) {
         state.choose?(state.matches[state.selection])
       }
-    case (kVK_DownArrow, []), (kVK_ANSI_N, .control): state.move(1)
-    case (kVK_UpArrow, []), (kVK_ANSI_P, .control): state.move(-1)
+    case (kVK_DownArrow, []), (kVK_ANSI_N, .control), (kVK_ANSI_J, .control): state.move(1)
+    case (kVK_UpArrow, []), (kVK_ANSI_P, .control), (kVK_ANSI_K, .control): state.move(-1)
     default:
       if state.byKey && !mods.subtracting(.shift).isEmpty {
         var flags: UInt32 = 0

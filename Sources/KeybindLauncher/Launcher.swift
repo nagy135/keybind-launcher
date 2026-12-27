@@ -26,7 +26,7 @@ enum Request: Int32 {
 
   func send() throws -> String {
     guard let remote = CFMessagePortCreateRemote(nil, Self.portName) else {
-      throw Failure("Launcher is not running. Start it with keybind run.")
+      throw Failure("Launcher is not running. Start it with keybind-launcher run.")
     }
     var result: Unmanaged<CFData>?
     let status = CFMessagePortSendRequest(
@@ -75,6 +75,13 @@ final class Launcher {
   private func run(_ entry: Entry) {
     let app = picker.isVisible ? picker.origin : NSWorkspace.shared.frontmostApplication
     picker.orderOut(nil)
+    // A picker-only script can send keys to the window behind the panel.
+    if !entry.binding.register, entry.app == nil, let app, NSApp.isActive {
+      guard app.activate() else {
+        report("Could not restore focus for \(entry.title)")
+        return
+      }
+    }
     actions.run(entry, from: app)
   }
 
@@ -96,7 +103,7 @@ final class Launcher {
     do {
       let config = try Config.load()
       let next = try config.bindings.map(Entry.init)
-      try keys.replace(with: [config.picker] + config.bindings.map(\.shortcut))
+      try keys.replace(with: config.globalShortcuts)
       pickerShortcut = config.picker
       entries = next
       if picker.isVisible {
@@ -126,7 +133,7 @@ final class Launcher {
       return status + "\nMenu bar: " + (visible ? "visible" : "hidden")
     case .quit:
       quit()
-      return "Quitting Keybind Launcher"
+      return "Quitting keybind-launcher"
     case .picker:
       guard !entries.isEmpty else { return status }
       showPicker()

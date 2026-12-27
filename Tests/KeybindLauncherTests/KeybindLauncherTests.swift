@@ -1,9 +1,10 @@
 import AppKit
+import Carbon.HIToolbox
 import XCTest
 
-@testable import Keybind
+@testable import KeybindLauncher
 
-final class KeybindTests: XCTestCase {
+final class KeybindLauncherTests: XCTestCase {
   @MainActor
   func testStatusMenu() throws {
     _ = NSApplication.shared
@@ -18,7 +19,7 @@ final class KeybindTests: XCTestCase {
     XCTAssertTrue(show.isEnabled)
     XCTAssertTrue(show.title.contains("⌃⌥⌘K"))
     menu.performActionForItem(at: menu.index(of: show))
-    let quit = try XCTUnwrap(menu.item(withTitle: "Quit Keybind Launcher"))
+    let quit = try XCTUnwrap(menu.item(withTitle: "Quit keybind-launcher"))
     menu.performActionForItem(at: menu.index(of: quit))
     XCTAssertEqual(actions, ["show", "quit"])
   }
@@ -61,6 +62,26 @@ final class KeybindTests: XCTestCase {
     XCTAssertEqual(config.bindings[1].title, "Greeting")
   }
 
+  func testPickerOnlyShortcut() throws {
+    let config = try Config(
+      """
+      [apps]
+      "cmd+f" = "Finder"
+      [[bind]]
+      key = "opt+f"
+      description = "Maximize (Raycast)"
+      register = false
+      script = "/bin/echo"
+      args = ["test"]
+      """)
+    XCTAssertEqual(config.globalShortcuts, [config.picker, try Shortcut("cmd+f")])
+    let entries = try config.bindings.map(Entry.init)
+    let result = Search.results(entries, query: "max", byKey: false)
+    XCTAssertEqual(result.map(\.title), ["Maximize (Raycast)"])
+    XCTAssertEqual(result.first?.binding.action, .script("/bin/echo", ["test"]))
+    XCTAssertEqual(Search.results(entries, query: "opt f", byKey: true).map(\.title), result.map(\.title))
+  }
+
   func testInvalidConfig() {
     for text in [
       "", "[apps]\n'cmd+option+k'='Finder'",
@@ -68,6 +89,7 @@ final class KeybindTests: XCTestCase {
       "[[bind]]\nkey='cmd+f'\napp='Finder'\nscript='abc'",
       "[[bind]]\nkey='cmd+f'\ncommand='date'\nargs=[]",
       "[[bind]]\nkey='cmd+f'\ncommand='date'\narg=[]",
+      "[[bind]]\nkey='cmd+f'\ncommand='date'\nregister='false'",
       "[settings]\npick='ctrl+f'\n[apps]\n'cmd+c'='Calculator'",
       "[apps]\n'cmd+f'='  '", "[apps]\n'cmd+f'=17",
     ] { XCTAssertThrowsError(try Config(text), text) }
@@ -94,6 +116,28 @@ final class KeybindTests: XCTestCase {
     let entries = try config.bindings.map(Entry.init)
     for query in ["fnd", "brws"] {
       XCTAssertEqual(Search.results(entries, query: query, byKey: false).count, 1)
+    }
+  }
+
+  @MainActor
+  func testPickerControlNavigationInBothModes() throws {
+    _ = NSApplication.shared
+    let picker = Picker()
+    let config = try Config("[apps]\n'cmd+c'='Calculator'\n'cmd+f'='Finder'\n'cmd+s'='Safari'")
+    picker.state.entries = try config.bindings.map(Entry.init)
+    picker.state.filter()
+    for byKey in [false, true] {
+      picker.state.byKey = byKey
+      for (key, expected) in [(kVK_ANSI_J, 1), (kVK_ANSI_K, 0), (kVK_ANSI_P, 2), (kVK_ANSI_N, 0)] {
+        let event = try XCTUnwrap(
+          NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0,
+            windowNumber: picker.windowNumber, context: nil, characters: "",
+            charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(key)))
+        picker.sendEvent(event)
+        XCTAssertEqual(picker.state.selection, expected)
+        XCTAssertEqual(picker.state.query, "")
+      }
     }
   }
 

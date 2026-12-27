@@ -11,7 +11,7 @@ final class StatusMenu: NSObject {
     self.onShow = onShow
     self.onQuit = onQuit
     super.init()
-    let name = "Keybind Launcher"
+    let name = "keybind-launcher"
     let image = NSImage(systemSymbolName: "command", accessibilityDescription: name)
     image?.isTemplate = true
     item.button?.image = image
@@ -25,7 +25,7 @@ final class StatusMenu: NSObject {
     menu.addItem(show)
     menu.addItem(.separator())
     let quit = menu.addItem(
-      withTitle: "Quit Keybind Launcher", action: #selector(quitLauncher),
+      withTitle: "Quit keybind-launcher", action: #selector(quitLauncher),
       keyEquivalent: "q")
     quit.target = self
     item.menu = menu

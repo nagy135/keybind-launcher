@@ -1,6 +1,6 @@
 import AppKit
 
-let usage = "Usage: keybind run | validate | list | reload | picker | status | quit"
+let usage = "Usage: keybind-launcher run | validate | list | reload | picker | status | quit"
 do {
   switch Array(CommandLine.arguments.dropFirst()) {
   case ["run"]:
@@ -29,7 +29,7 @@ do {
       let app = NSApplication.shared
       app.activate()
       let alert = NSAlert()
-      alert.messageText = "Couldn’t open Keybind Launcher"
+      alert.messageText = "Couldn’t open keybind-launcher"
       alert.informativeText = String(describing: error)
       alert.runModal()
       exit(1)

@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Keybind",
+    name: "keybind-launcher",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "keybind", targets: ["Keybind"])],
+    products: [.executable(name: "keybind-launcher", targets: ["KeybindLauncher"])],
     dependencies: [.package(url: "https://github.com/dduan/TOMLDecoder.git", exact: "0.4.5")],
     targets: [
-        .executableTarget(name: "Keybind", dependencies: ["TOMLDecoder"]),
-        .testTarget(name: "KeybindTests", dependencies: ["Keybind"])
+        .executableTarget(name: "KeybindLauncher", dependencies: ["TOMLDecoder"]),
+        .testTarget(name: "KeybindLauncherTests", dependencies: ["KeybindLauncher"])
     ]
 )

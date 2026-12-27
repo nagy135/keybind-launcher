@@ -11,13 +11,17 @@ struct Binding: Equatable {
   let shortcut: Shortcut
   let title: String
   let action: Action
+  let register: Bool
 }
 
 struct Config {
   static let file = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent(".config/keybind/config.toml")
+    .appendingPathComponent(".config/keybind-launcher/config.toml")
   let picker: Shortcut
   let bindings: [Binding]
+  var globalShortcuts: [Shortcut] {
+    [picker] + bindings.filter(\.register).map(\.shortcut)
+  }
 
   init(_ text: String) throws {
     let root = try TOMLTable(source: text)
@@ -27,14 +31,17 @@ struct Config {
     picker = try Shortcut(settings?.optionalString("picker") ?? "cmd+alt+k")
     var used = Set([picker])
     var result: [Binding] = []
-    func add(_ key: String, _ description: String?, _ action: Action, _ value: String) throws {
+    func add(
+      _ key: String, _ description: String?, _ action: Action, _ value: String,
+      register: Bool = true
+    ) throws {
       let shortcut = try Shortcut(key)
       guard used.insert(shortcut).inserted else { throw Failure("Duplicate shortcut: \(key)") }
       guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         throw Failure("Empty action for \(key)")
       }
       let title = description ?? value
-      result.append(Binding(shortcut: shortcut, title: title, action: action))
+      result.append(Binding(shortcut: shortcut, title: title, action: action, register: register))
     }
     if root.contains(key: "apps") {
       let apps = try root.table(forKey: "apps")
@@ -47,25 +54,28 @@ struct Config {
       let bindings = try root.array(forKey: "bind")
       for index in 0..<bindings.count {
         let item = try bindings.table(atIndex: index)
-        try item.checkKeys(["key", "description", "app", "command", "script", "args"])
+        try item.checkKeys(["key", "description", "app", "command", "script", "args", "register"])
         let key = try item.string(forKey: "key")
+        let register = try item.contains(key: "register") ? item.bool(forKey: "register") : true
         let description = try item.optionalString("description")
         let actions = ["app", "command", "script"].filter { item.contains(key: $0) }
         guard actions.count == 1, actions[0] == "script" || !item.contains(key: "args") else {
           throw Failure("\(key) requires one of app, command or script. Only scripts take args.")
         }
         let value = try item.string(forKey: actions[0])
+        let action: Action
         switch actions[0] {
-        case "app": try add(key, description, .app(value), value)
-        case "command": try add(key, description, .command(value), value)
+        case "app": action = .app(value)
+        case "command": action = .command(value)
         default:
           var args: [String] = []
           if item.contains(key: "args") {
             let array = try item.array(forKey: "args")
             args = try (0..<array.count).map { try array.string(atIndex: $0) }
           }
-          try add(key, description, .script(value, args), value)
+          action = .script(value, args)
         }
+        try add(key, description, action, value, register: register)
       }
     }
     guard !result.isEmpty else { throw Failure("No bindings found") }

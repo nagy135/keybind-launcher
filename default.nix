@@ -21,9 +21,9 @@ in stdenv.mkDerivation {
       '.package(name: "TOMLDecoder", path: "${toml}")'
   '';
   installPhase = ''
-    install -Dm755 "$(swiftpmBinPath)/keybind" "$out/bin/keybind"
-    install -Dm644 config.example.toml "$out/share/keybind/config.example.toml"
+    install -Dm755 "$(swiftpmBinPath)/keybind-launcher" "$out/bin/keybind-launcher"
+    install -Dm644 config.example.toml "$out/share/keybind-launcher/config.example.toml"
   '';
   meta.platforms = lib.platforms.darwin;
-  meta.mainProgram = "keybind";
+  meta.mainProgram = "keybind-launcher";
 }
