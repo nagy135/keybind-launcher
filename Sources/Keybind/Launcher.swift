@@ -1,0 +1,141 @@
+import AppKit
+
+enum Request: Int32 {
+  case reload = 1
+  case picker, status
+  static let portName = "io.github.nagy135.keybind-launcher" as CFString
+
+  func send() throws -> String {
+    guard let remote = CFMessagePortCreateRemote(nil, Self.portName) else {
+      throw Failure("Launcher is not running. Start it with keybind run.")
+    }
+    var result: Unmanaged<CFData>?
+    let status = CFMessagePortSendRequest(
+      remote, rawValue, nil, 2, 5,
+      CFRunLoopMode.defaultMode.rawValue, &result)
+    guard status == kCFMessagePortSuccess, let result else {
+      throw Failure("Launcher did not respond (\(status))")
+    }
+    let reply = String(decoding: result.takeRetainedValue() as Data, as: UTF8.self)
+    if reply.hasPrefix("Error: ") { throw Failure(reply) }
+    return reply
+  }
+}
+
+final class Launcher {
+  private let keys: HotKeys
+  private let actions = Actions()
+  private let picker = Picker()
+  private var pickerShortcut: Shortcut?
+  private var entries: [Entry] = []
+  private var directoryWatch: DispatchSourceFileSystemObject?
+  private var fileWatch: DispatchSourceFileSystemObject?
+  private var pending: DispatchWorkItem?
+  private var lastError: String?
+  private var port: CFMessagePort?
+
+  init() throws {
+    keys = try HotKeys()
+    keys.pressed = { [weak self] key in self?.press(key) }
+    picker.state.choose = { [weak self] entry in self?.run(entry) }
+  }
+
+  private func run(_ entry: Entry) {
+    let app = picker.isVisible ? picker.origin : NSWorkspace.shared.frontmostApplication
+    picker.orderOut(nil)
+    actions.run(entry, from: app)
+  }
+
+  func press(_ key: Shortcut) {
+    if key == pickerShortcut {
+      if picker.isVisible { picker.orderOut(nil) } else { picker.show(entries) }
+    } else if picker.isVisible && picker.state.byKey {
+      picker.state.query = key.name
+    } else if let entry = entries.first(where: { $0.binding.shortcut == key }) {
+      run(entry)
+    }
+  }
+
+  @discardableResult
+  func reload() -> String {
+    fileWatch?.cancel()
+    fileWatch = watch(Config.file)
+    do {
+      let config = try Config.load()
+      let next = try config.bindings.map(Entry.init)
+      try keys.replace(with: [config.picker] + config.bindings.map(\.shortcut))
+      pickerShortcut = config.picker
+      entries = next
+      if picker.isVisible {
+        picker.state.entries = next
+        picker.state.filter()
+      }
+      lastError = nil
+      return status
+    } catch {
+      lastError = "Error: \(error)"
+      report(lastError!)
+      return lastError!
+    }
+  }
+
+  private var status: String {
+    let summary = "\(entries.count) actions, picker: \(pickerShortcut?.name ?? "unavailable")"
+    if let lastError { return "\(lastError)\nActive: \(summary)" }
+    return summary
+  }
+
+  private func handle(_ id: Int32) -> String {
+    switch Request(rawValue: id) {
+    case .reload: return reload()
+    case .status: return status
+    case .picker:
+      guard !entries.isEmpty else { return status }
+      if !picker.isVisible { picker.show(entries) }
+      return "Picker opened"
+    case nil: return "Error: Unknown request"
+    }
+  }
+
+  func start() throws {
+    var context = CFMessagePortContext(
+      version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+      retain: nil, release: nil, copyDescription: nil)
+    guard
+      let port = CFMessagePortCreateLocal(
+        nil, Request.portName,
+        { _, id, _, info in
+          guard let info else { return nil }
+          let launcher = Unmanaged<Launcher>.fromOpaque(info).takeUnretainedValue()
+          let reply = launcher.handle(id)
+          return Unmanaged.passRetained(Data(reply.utf8) as CFData)
+        }, &context, nil)
+    else { throw Failure("Another launcher may already be running") }
+    self.port = port
+    CFMessagePortSetDispatchQueue(port, .main)
+
+    // Watch the directory so atomic editor saves keep working.
+    let directory = Config.file.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    directoryWatch = watch(directory)
+    guard directoryWatch != nil else { throw Failure("Cannot watch \(directory.path)") }
+    reload()
+  }
+
+  private func watch(_ url: URL) -> DispatchSourceFileSystemObject? {
+    let fd = open(url.path, O_EVTONLY)
+    guard fd >= 0 else { return nil }
+    let source = DispatchSource.makeFileSystemObjectSource(
+      fileDescriptor: fd,
+      eventMask: [.write, .rename, .delete], queue: .main)
+    source.setCancelHandler { close(fd) }
+    source.setEventHandler { [weak self] in
+      self?.pending?.cancel()
+      let work = DispatchWorkItem { [weak self] in _ = self?.reload() }
+      self?.pending = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(200), execute: work)
+    }
+    source.resume()
+    return source
+  }
+}

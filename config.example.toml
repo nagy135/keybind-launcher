@@ -1,0 +1,17 @@
+[settings]
+picker = "ctrl+alt+cmd+k"
+
+[apps]
+"ctrl+alt+cmd+c" = "Calculator"
+"ctrl+alt+cmd+f" = "Finder"
+
+# [[bind]]
+# key = "ctrl+alt+cmd+d"
+# description = "Open Downloads"
+# command = 'open "$HOME/Downloads"'
+
+# [[bind]]
+# key = "ctrl+alt+cmd+r"
+# description = "Run a script"
+# script = "~/.local/bin/report"
+# args = ["--today"]
