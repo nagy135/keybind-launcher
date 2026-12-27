@@ -20,6 +20,19 @@ do {
   case ["reload"]: print(try Request.reload.send())
   case ["picker"]: print(try Request.picker.send())
   case ["status"]: print(try Request.status.send())
+  case [] where Bundle.main.bundleURL.pathExtension == "app":
+    // Finder and Raycast open a short-lived client. Only launchd owns hotkeys.
+    do {
+      _ = try Request.picker.send()
+    } catch {
+      let app = NSApplication.shared
+      app.activate()
+      let alert = NSAlert()
+      alert.messageText = "Couldn’t open Keybind Launcher"
+      alert.informativeText = String(describing: error)
+      alert.runModal()
+      exit(1)
+    }
   case [], ["--help"], ["-h"]: print(usage)
   default: throw Failure(usage)
   }

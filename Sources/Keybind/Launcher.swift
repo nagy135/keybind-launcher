@@ -82,7 +82,7 @@ final class Launcher {
   private var status: String {
     let summary = "\(entries.count) actions, picker: \(pickerShortcut?.name ?? "unavailable")"
     if let lastError { return "\(lastError)\nActive: \(summary)" }
-    return summary
+    return picker.isVisible ? summary + " (open)" : summary
   }
 
   private func handle(_ id: Int32) -> String {

@@ -12,7 +12,7 @@ cd keybind-launcher
 ./scripts/install.sh
 ```
 
-This installs `~/.local/bin/keybind`, creates the example config if missing, and starts a per-user launchd agent at login. Run the same script to update. The launcher has no Dock icon. It registers specific shortcuts with macOS and requires no global keystroke monitor.
+This installs `~/.local/bin/keybind`, creates the example config if missing, and starts a per-user launchd agent at login. Run the same script to update. Open **Keybind Launcher** from Raycast, Spotlight or Finder to show the picker. The installer places the app in `/Applications` (or `~/Applications` if needed). It asks the running agent to open the picker and then exits. The agent has no Dock icon. It registers specific shortcuts with macOS and requires no global keystroke monitor.
 
 | Starter shortcut | Action |
 | --- | --- |
@@ -70,7 +70,7 @@ For development use `swift test` and `swift run keybind run` with the installed 
 
 ## Remove
 
-This keeps the config and log.
+Move **Keybind Launcher** from Applications to the Trash, then remove the agent and CLI. This keeps the config and log.
 
 ```sh
 launchctl bootout "gui/$(id -u)/io.github.nagy135.keybind-launcher"

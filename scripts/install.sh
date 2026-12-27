@@ -36,6 +36,7 @@ install -m 644 "$plist" "$agent"
 launchctl bootstrap "$domain" "$agent"
 for i in {1..30}; do
     if "$binary" status 2>/dev/null; then
+        ./scripts/install-app.sh "$binary"
         echo "Running $binary with $config"
         exit 0
     fi
