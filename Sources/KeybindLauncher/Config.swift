@@ -12,6 +12,8 @@ struct Binding: Equatable {
   let title: String
   let action: Action
   let register: Bool
+  let group: String
+  let symbol: String?
 }
 
 struct Config {
@@ -33,7 +35,7 @@ struct Config {
     var result: [Binding] = []
     func add(
       _ key: String, _ description: String?, _ action: Action, _ value: String,
-      register: Bool = true
+      register: Bool = true, group: String? = nil, symbol: String? = nil
     ) throws {
       let shortcut = try Shortcut(key)
       guard used.insert(shortcut).inserted else { throw Failure("Duplicate shortcut: \(key)") }
@@ -41,11 +43,18 @@ struct Config {
         throw Failure("Empty action for \(key)")
       }
       let title = description ?? value
-      result.append(Binding(shortcut: shortcut, title: title, action: action, register: register))
+      let fallback: String
+      if case .app = action { fallback = "Apps" } else { fallback = "Actions" }
+      let name = group?.trimmingCharacters(in: .whitespacesAndNewlines) ?? fallback
+      guard !name.isEmpty else { throw Failure("Empty group for \(key)") }
+      result.append(
+        Binding(
+          shortcut: shortcut, title: title, action: action, register: register, group: name,
+          symbol: symbol))
     }
     if root.contains(key: "apps") {
       let apps = try root.table(forKey: "apps")
-      for key in apps.keys.sorted() {
+      for key in apps.keys {
         let app = try apps.string(forKey: key)
         try add(key, nil, .app(app), app)
       }
@@ -54,7 +63,9 @@ struct Config {
       let bindings = try root.array(forKey: "bind")
       for index in 0..<bindings.count {
         let item = try bindings.table(atIndex: index)
-        try item.checkKeys(["key", "description", "app", "command", "script", "args", "register"])
+        try item.checkKeys([
+          "key", "description", "app", "command", "script", "args", "register", "group", "symbol",
+        ])
         let key = try item.string(forKey: "key")
         let register = try item.contains(key: "register") ? item.bool(forKey: "register") : true
         let description = try item.optionalString("description")
@@ -75,7 +86,9 @@ struct Config {
           }
           action = .script(value, args)
         }
-        try add(key, description, action, value, register: register)
+        try add(
+          key, description, action, value, register: register, group: item.optionalString("group"),
+          symbol: item.optionalString("symbol"))
       }
     }
     guard !result.isEmpty else { throw Failure("No bindings found") }

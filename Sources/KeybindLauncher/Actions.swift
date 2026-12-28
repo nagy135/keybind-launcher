@@ -48,6 +48,9 @@ struct Entry {
 
   init(_ binding: Binding) throws {
     self.binding = binding
+    let symbol = binding.symbol.flatMap {
+      NSImage(systemSymbolName: $0, accessibilityDescription: nil)
+    }
     switch binding.action {
     case .app(let target):
       let info = try AppInfo(target)
@@ -60,10 +63,10 @@ struct Entry {
           .isRegularFile) == true
       else { throw Failure("Expected an executable script at \(path)") }
       app = nil
-      icon = nil
+      icon = symbol
     case .command:
       app = nil
-      icon = nil
+      icon = symbol
     }
   }
 }

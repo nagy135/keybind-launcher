@@ -1,6 +1,7 @@
 import AppKit
 
-let usage = "Usage: keybind-launcher run | validate | list | reload | picker | status | quit"
+let usage =
+  "Usage: keybind-launcher run | validate | list | reload | picker | overview | status | quit"
 do {
   switch Array(CommandLine.arguments.dropFirst()) {
   case ["run"]:
@@ -20,6 +21,7 @@ do {
   case ["reload"]: print(try Request.reload.send())
   case ["picker"]: print(try Request.picker.send())
   case ["quit"]: print(try Request.quit.send())
+  case ["overview"]: print(try Request.overview.send())
   case ["status"]: print(try Request.status.send())
   case [] where Bundle.main.bundleURL.pathExtension == "app":
     // Finder and Raycast open a short-lived client. Only launchd owns hotkeys.

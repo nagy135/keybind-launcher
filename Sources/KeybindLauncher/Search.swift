@@ -46,7 +46,7 @@ enum Search {
       if byKey {
         rank = shortcutScore(query, entry.binding.shortcut)
       } else {
-        rank = [entry.title, entry.app?.name].compactMap { $0 }
+        rank = [entry.title, entry.app?.name, entry.binding.group].compactMap { $0 }
           .compactMap { match(query, in: $0)?.score }.max()
       }
       return rank.map { (entry, $0) }

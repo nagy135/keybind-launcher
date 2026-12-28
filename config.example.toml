@@ -8,6 +8,8 @@ picker = "ctrl+alt+cmd+k"
 # [[bind]]
 # key = "ctrl+alt+cmd+d"
 # description = "Open Downloads"
+# group = "Utilities"
+# symbol = "folder"
 # command = 'open "$HOME/Downloads"'
 
 # [[bind]]

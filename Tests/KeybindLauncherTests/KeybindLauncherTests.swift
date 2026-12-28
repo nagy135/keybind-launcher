@@ -9,19 +9,23 @@ final class KeybindLauncherTests: XCTestCase {
   func testStatusMenu() throws {
     _ = NSApplication.shared
     var actions = [String]()
-    let status = StatusMenu(onShow: { actions.append("show") }, onQuit: { actions.append("quit") })
+    let status = StatusMenu(
+      onShow: { actions.append("show") }, onOverview: { actions.append("overview") },
+      onQuit: { actions.append("quit") })
     let menu = try XCTUnwrap(status.item.menu)
     XCTAssertNotNil(status.item.button?.image)
     status.update(shortcut: nil)
     let show = try XCTUnwrap(menu.item(withTitle: "Show Picker"))
     XCTAssertFalse(show.isEnabled)
     status.update(shortcut: try Shortcut("ctrl+alt+cmd+k"))
+    let overview = try XCTUnwrap(menu.item(withTitle: "All Shortcuts"))
+    menu.performActionForItem(at: menu.index(of: overview))
     XCTAssertTrue(show.isEnabled)
     XCTAssertTrue(show.title.contains("⌃⌥⌘K"))
     menu.performActionForItem(at: menu.index(of: show))
     let quit = try XCTUnwrap(menu.item(withTitle: "Quit keybind-launcher"))
     menu.performActionForItem(at: menu.index(of: quit))
-    XCTAssertEqual(actions, ["show", "quit"])
+    XCTAssertEqual(actions, ["overview", "show", "quit"])
   }
 
   func testNormalization() throws {
@@ -79,7 +83,8 @@ final class KeybindLauncherTests: XCTestCase {
     let result = Search.results(entries, query: "max", byKey: false)
     XCTAssertEqual(result.map(\.title), ["Maximize (Raycast)"])
     XCTAssertEqual(result.first?.binding.action, .script("/bin/echo", ["test"]))
-    XCTAssertEqual(Search.results(entries, query: "opt f", byKey: true).map(\.title), result.map(\.title))
+    XCTAssertEqual(
+      Search.results(entries, query: "opt f", byKey: true).map(\.title), result.map(\.title))
   }
 
   func testInvalidConfig() {

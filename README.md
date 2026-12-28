@@ -16,7 +16,7 @@ This installs `~/.local/bin/keybind-launcher`, creates the example config if mis
 
 On upgrade the installer copies `~/.config/keybind/config.toml` if the new config is missing. It preserves an existing config, including a Home Manager symlink. Add `~/.local/bin` to your shell's `PATH` to run `keybind-launcher` directly.
 
-The **⌘** icon in the menu bar indicates that keybind-launcher is running. Click it for **Show Picker** or **Quit keybind-launcher**. Quitting releases the shortcuts until you reopen the app from Raycast, Spotlight or Finder, or log in again. The login agent automatically restarts after a crash.
+The **⌘** icon in the menu bar indicates that keybind-launcher is running. Click it for **Show Picker**, **All Shortcuts** or **Quit keybind-launcher**. Quitting releases the shortcuts until you reopen the app from Raycast, Spotlight or Finder, or log in again. The login agent automatically restarts after a crash.
 
 | Starter shortcut | Action |
 | --- | --- |
@@ -25,6 +25,12 @@ The **⌘** icon in the menu bar indicates that keybind-launcher is running. Cli
 | ⌃⌥⌘F | Finder |
 
 In the picker, type part of a name or description. Use **Tab** to switch to shortcut search. Type modifiers and keys in any order, such as `opt c`, or press a configured shortcut to look it up. The picker shortcut itself closes the panel. Use **↑ / ↓**, **Ctrl+K / Ctrl+J** or **Ctrl+P / Ctrl+N** to select, **Return** to run, and **Escape** to dismiss.
+
+## All Shortcuts
+
+Press **⌘,** to switch between the picker and All Shortcuts. This works only while the launcher panel has focus. Your search and selection are preserved. **Escape** returns to the picker or dismisses an overview opened directly from the menu bar or CLI. The picker shortcut closes either view.
+
+The overview fits the display under the pointer using one to four columns. It keeps groups together when possible and repeats the heading if a group spans columns. Large configurations use smaller text.
 
 ## Configuration
 
@@ -46,6 +52,8 @@ app = "com.apple.Safari"
 [[bind]]
 key = "ctrl+alt+cmd+d"
 description = "Open Downloads"
+group = "Utilities"
+symbol = "folder"
 command = 'open "$HOME/Downloads"'
 
 [[bind]]
@@ -55,6 +63,8 @@ script = "~/.local/bin/report"
 args = ["--today"]
 ```
 
+- Each `[[bind]]` can set a `group`. Apps default to “Apps” and other actions to “Actions”. Groups appear in first-seen order and preserve entry order within each group. The launcher reads the `[apps]` shorthand first. Use an ordered list of `[[bind]]` entries for full control, especially with generated TOML. You can also search by group in the picker.
+- A command or script can set `symbol` to an SF Symbols name. Unknown or omitted names use the terminal icon.
 - Use an installed app name in a standard Applications directory, a bundle identifier or an absolute path to a .app bundle.
 - Set `register = false` on a `[[bind]]` to show a shortcut owned by another app. Search by name or type the shortcut in Tab mode, then press Return to run the configured action. Pressing the physical shortcut still goes to its owner.
 - Each `[[bind]]` takes exactly one of `app`, `command` or `script`. Commands run in `/bin/zsh -lc`. Scripts must be executable and receive literal arguments. Both start in your home directory. Use absolute paths for tools missing from launchd's environment. Only use config files you trust.
@@ -69,6 +79,7 @@ args = ["--today"]
 ~/.local/bin/keybind-launcher list      # Show configured shortcuts
 ~/.local/bin/keybind-launcher reload    # Apply changes immediately
 ~/.local/bin/keybind-launcher picker    # Show the picker
+~/.local/bin/keybind-launcher overview  # Toggle All Shortcuts
 ~/.local/bin/keybind-launcher quit      # Quit the agent and release its shortcuts
 ```
 

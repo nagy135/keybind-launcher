@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import SwiftUI
 
 final class PickerState: ObservableObject {
-  @Published var query = "" { didSet { filter() } }
+  @Published var query = "" { didSet { if query != oldValue { filter() } } }
   @Published var byKey = false
   @Published var selection = 0
   @Published private(set) var matches: [Entry] = []
@@ -12,7 +12,11 @@ final class PickerState: ObservableObject {
 
   func toggleMode() {
     byKey.toggle()
-    query = ""
+    resetSearch()
+  }
+
+  func resetSearch() {
+    if query.isEmpty { filter() } else { query = "" }
   }
 
   func move(_ step: Int) {
@@ -28,7 +32,7 @@ final class PickerState: ObservableObject {
 
 private struct PickerView: View {
   @ObservedObject var state: PickerState
-  @FocusState private var focused: Bool
+  let overview: () -> Void
 
   var body: some View {
     VStack(spacing: 0) {
@@ -40,8 +44,6 @@ private struct PickerView: View {
           text: $state.query
         )
         .textFieldStyle(.plain)
-        .focused($focused)
-        .onAppear { focused = true }
         Text(state.byKey ? "Shortcuts" : "Actions")
           .font(.callout.weight(.medium)).foregroundStyle(.secondary)
       }
@@ -62,6 +64,7 @@ private struct PickerView: View {
           }
           .frame(height: CGFloat(min(8, state.matches.count)) * 48)
           .padding(8)
+          .onAppear { reader.scrollTo(state.selection) }
           .onChange(of: state.selection) { _, i in reader.scrollTo(i) }
           .onChange(of: state.query) { _, _ in reader.scrollTo(0) }
         }
@@ -70,6 +73,7 @@ private struct PickerView: View {
       HStack(spacing: 16) {
         Text(state.byKey ? "⇥  Search actions" : "⇥  Search shortcuts")
         Spacer()
+        Button("⌘,  All shortcuts", action: overview).buttonStyle(.plain)
         Text("↑ ↓  or  ⌃J ⌃K  Select")
         Text("↩  Run")
       }
@@ -98,7 +102,8 @@ private struct PickerView: View {
   private func row(_ entry: Entry, selected: Bool) -> some View {
     HStack(spacing: 11) {
       if let icon = entry.icon {
-        Image(nsImage: icon).resizable().frame(width: 30, height: 30)
+        Image(nsImage: icon).resizable().scaledToFit()
+          .padding(entry.app == nil ? 5 : 0).frame(width: 30, height: 30)
       } else {
         Image(systemName: "terminal").font(.title2).frame(width: 30)
       }
@@ -107,13 +112,7 @@ private struct PickerView: View {
         highlighted(app.name).font(.callout).foregroundStyle(.secondary).lineLimit(1)
       }
       Spacer()
-      HStack(spacing: 4) {
-        ForEach(entry.binding.shortcut.caps, id: \.self) { key in
-          Text(key).font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 5).frame(minWidth: 24, minHeight: 24)
-            .background(.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
-        }
-      }
+      KeyCaps(shortcut: entry.binding.shortcut)
     }
     .padding(.horizontal, 12).frame(height: 48)
     .background(
@@ -127,6 +126,8 @@ final class Picker: NSPanel {
   let state = PickerState()
   override var canBecomeKey: Bool { true }
   private(set) var origin: NSRunningApplication?
+  private(set) var showingOverview = false
+  private var returnToPicker = false
 
   init() {
     super.init(
@@ -141,23 +142,69 @@ final class Picker: NSPanel {
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
   }
 
-  func show(_ entries: [Entry]) {
-    origin = NSWorkspace.shared.frontmostApplication
+  func configure(_ entries: [Entry]) {
     state.entries = entries
+    state.filter()
+    if isVisible && showingOverview { presentOverview() }
+  }
+
+  private func begin() {
+    origin = NSWorkspace.shared.frontmostApplication
     state.byKey = false
-    state.query = ""
-    let host = NSHostingView(rootView: PickerView(state: state))
+    state.resetSearch()
+  }
+
+  func showPicker() {
+    if !isVisible { begin() }
+    showingOverview = false
+    let view = PickerView(state: state) { [weak self] in self?.toggleOverview() }
+    present(view)
+    // SwiftUI can defer creating the field on reopen. Finish layout before
+    // assigning the first responder so even the first keystroke reaches it.
+    contentView?.layoutSubtreeIfNeeded()
+    if let field = contentView?.searchField, makeFirstResponder(field) {
+      field.currentEditor()?.moveToEndOfDocument(nil)
+    }
+  }
+
+  func toggleOverview() {
+    if isVisible && showingOverview {
+      dismissOverview()
+    } else {
+      returnToPicker = isVisible
+      if !isVisible { begin() }
+      presentOverview()
+    }
+  }
+
+  private var display: NSRect {
+    if isVisible, let screen { return screen.visibleFrame }
+    return
+      (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+      ?? NSScreen.main)?.visibleFrame ?? .zero
+  }
+
+  private func presentOverview() {
+    guard !state.entries.isEmpty else { return }
+    showingOverview = true
+    let layout = OverviewLayout(
+      entries: state.entries, available: display.insetBy(dx: 20, dy: 20).size)
+    present(OverviewView(layout: layout) { [weak self] in self?.dismissOverview() })
+  }
+
+  private func dismissOverview() {
+    if returnToPicker { showPicker() } else { orderOut(nil) }
+  }
+
+  private func present<Content: View>(_ view: Content) {
+    let frame = display
+    let host = NSHostingView(rootView: view)
     contentView = host
     setContentSize(host.fittingSize)
-    if let frame =
-      (NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
-      ?? NSScreen.main)?.visibleFrame
-    {
-      setFrameTopLeftPoint(
-        NSPoint(
-          x: frame.midX - self.frame.width / 2,
-          y: frame.midY + self.frame.height / 2 + frame.height * 0.1))
-    }
+    setFrameTopLeftPoint(
+      NSPoint(
+        x: frame.midX - self.frame.width / 2,
+        y: frame.midY + self.frame.height / 2 + (showingOverview ? 0 : frame.height * 0.1)))
     makeKeyAndOrderFront(nil)
   }
 
@@ -172,6 +219,15 @@ final class Picker: NSPanel {
       return
     }
     let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    if Int(event.keyCode) == kVK_ANSI_Comma && mods == .command {
+      guard !event.isARepeat else { return }
+      if showingOverview { showPicker() } else { toggleOverview() }
+      return
+    }
+    if showingOverview {
+      if Int(event.keyCode) == kVK_Escape && mods.isEmpty { dismissOverview() }
+      return
+    }
     switch (Int(event.keyCode), mods) {
     case (kVK_Escape, []): orderOut(nil)
     case (kVK_Tab, []): state.toggleMode()
@@ -195,5 +251,12 @@ final class Picker: NSPanel {
         super.sendEvent(event)
       }
     }
+  }
+}
+
+private extension NSView {
+  var searchField: NSTextField? {
+    if let field = self as? NSTextField, field.isEditable { return field }
+    return subviews.lazy.compactMap(\.searchField).first
   }
 }

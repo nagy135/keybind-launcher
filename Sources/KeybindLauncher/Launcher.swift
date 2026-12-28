@@ -2,7 +2,7 @@ import AppKit
 
 enum Request: Int32 {
   case reload = 1
-  case picker, status, quit
+  case picker, status, quit, overview
   static let portName = "io.github.nagy135.keybind-launcher" as CFString
 
   // Only an explicit launch from Applications should restart a stopped agent.
@@ -54,6 +54,7 @@ final class Launcher {
   private var port: CFMessagePort?
   private lazy var statusMenu = StatusMenu(
     onShow: { [weak self] in self?.showPicker() },
+    onOverview: { [weak self] in self?.picker.toggleOverview() },
     onQuit: { [weak self] in self?.quit() })
 
   private func quit() {
@@ -62,8 +63,8 @@ final class Launcher {
   }
 
   private func showPicker() {
-    guard !entries.isEmpty, !picker.isVisible else { return }
-    picker.show(entries)
+    guard !entries.isEmpty, !picker.isVisible || picker.showingOverview else { return }
+    picker.showPicker()
   }
 
   init() throws {
@@ -88,7 +89,7 @@ final class Launcher {
   func press(_ key: Shortcut) {
     if key == pickerShortcut {
       if picker.isVisible { picker.orderOut(nil) } else { showPicker() }
-    } else if picker.isVisible && picker.state.byKey {
+    } else if picker.isVisible && !picker.showingOverview && picker.state.byKey {
       picker.state.query = key.name
     } else if let entry = entries.first(where: { $0.binding.shortcut == key }) {
       run(entry)
@@ -106,10 +107,7 @@ final class Launcher {
       try keys.replace(with: config.globalShortcuts)
       pickerShortcut = config.picker
       entries = next
-      if picker.isVisible {
-        picker.state.entries = next
-        picker.state.filter()
-      }
+      picker.configure(next)
       lastError = nil
       return status
     } catch {
@@ -122,7 +120,8 @@ final class Launcher {
   private var status: String {
     let summary = "\(entries.count) actions, picker: \(pickerShortcut?.name ?? "unavailable")"
     if let lastError { return "\(lastError)\nActive: \(summary)" }
-    return picker.isVisible ? summary + " (open)" : summary
+    if !picker.isVisible { return summary }
+    return summary + (picker.showingOverview ? " (overview open)" : " (picker open)")
   }
 
   private func handle(_ id: Int32) -> String {
@@ -138,6 +137,10 @@ final class Launcher {
       guard !entries.isEmpty else { return status }
       showPicker()
       return "Picker opened"
+    case .overview:
+      guard !entries.isEmpty else { return status }
+      picker.toggleOverview()
+      return status
     case nil: return "Error: Unknown request"
     }
   }
