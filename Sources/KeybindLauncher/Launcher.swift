@@ -45,6 +45,7 @@ final class Launcher {
   private let keys: HotKeys
   private let actions = Actions()
   private let picker = Picker()
+  private let installedApps = InstalledApps()
   private var pickerShortcut: Shortcut?
   private var entries: [Entry] = []
   private var directoryWatch: DispatchSourceFileSystemObject?
@@ -71,13 +72,18 @@ final class Launcher {
     keys = try HotKeys()
     keys.pressed = { [weak self] key in self?.press(key) }
     picker.state.choose = { [weak self] entry in self?.run(entry) }
+    picker.opening = { [weak self] in self?.refreshApps() }
+  }
+
+  private func refreshApps() {
+    installedApps.refresh { [weak self] apps in self?.picker.state.update(installed: apps) }
   }
 
   private func run(_ entry: Entry) {
     let app = picker.isVisible ? picker.origin : NSWorkspace.shared.frontmostApplication
     picker.orderOut(nil)
     // A picker-only script can send keys to the window behind the panel.
-    if !entry.binding.register, entry.app == nil, let app, NSApp.isActive {
+    if entry.binding?.register == false, entry.app == nil, let app, NSApp.isActive {
       guard app.activate() else {
         report("Could not restore focus for \(entry.title)")
         return
@@ -91,7 +97,7 @@ final class Launcher {
       if picker.isVisible { picker.orderOut(nil) } else { showPicker() }
     } else if picker.isVisible && !picker.showingOverview && picker.state.byKey {
       picker.state.query = key.name
-    } else if let entry = entries.first(where: { $0.binding.shortcut == key }) {
+    } else if let entry = entries.first(where: { $0.binding?.shortcut == key }) {
       run(entry)
     }
   }
@@ -168,6 +174,7 @@ final class Launcher {
     directoryWatch = watch(directory)
     guard directoryWatch != nil else { throw Failure("Cannot watch \(directory.path)") }
     reload()
+    refreshApps()
   }
 
   private func watch(_ url: URL) -> DispatchSourceFileSystemObject? {

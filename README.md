@@ -24,7 +24,7 @@ The **⌘** icon in the menu bar indicates that keybind-launcher is running. Cli
 | ⌃⌥⌘C | Calculator |
 | ⌃⌥⌘F | Finder |
 
-In the picker, type part of a name or description. Use **Tab** to switch to shortcut search. Type modifiers and keys in any order, such as `opt c`, or press a configured shortcut to look it up. The picker shortcut itself closes the panel. Use **↑ / ↓**, **Ctrl+K / Ctrl+J** or **Ctrl+P / Ctrl+N** to select, **Return** to run, and **Escape** to dismiss.
+In the picker, type part of a name or description. Once you type, matching installed apps without a shortcut appear below your configured entries. Choose one to open or focus it. Use **Tab** to switch to shortcut search. Type modifiers and keys in any order, such as `opt c`, or press a configured shortcut to look it up. The picker shortcut itself closes the panel. Use **↑ / ↓**, **Ctrl+K / Ctrl+J** or **Ctrl+P / Ctrl+N** to select, **Return** to run, and **Escape** to dismiss.
 
 ## All Shortcuts
 

@@ -8,6 +8,8 @@ struct AppInfo {
   let url: URL
   let bundleID: String
   let name: String
+  // Copies in several folders are one app. Release channels can share a bundle ID.
+  var identity: [String] { [bundleID, name] }
 
   init(_ target: String) throws {
     let path = (target as NSString).expandingTildeInPath
@@ -37,17 +39,27 @@ struct AppInfo {
   }
 }
 
-struct Entry {
-  let binding: Binding
+struct Entry: Identifiable {
+  /// Missing for installed apps without a configured shortcut.
+  let binding: Binding?
   let app: AppInfo?
   let icon: NSImage?
-  var title: String {
-    if case .app(let value) = binding.action, binding.title == value, let app { return app.name }
-    return binding.title
+  let title: String
+  let id: String
+
+  init(installedAt path: String) throws {
+    let info = try AppInfo(path)
+    let name = FileManager.default.displayName(atPath: path)
+    binding = nil
+    app = info
+    icon = NSWorkspace.shared.icon(forFile: path)
+    title = name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    id = path
   }
 
   init(_ binding: Binding) throws {
     self.binding = binding
+    id = binding.shortcut.name
     let symbol = binding.symbol.flatMap {
       NSImage(systemSymbolName: $0, accessibilityDescription: nil)
     }
@@ -56,6 +68,7 @@ struct Entry {
       let info = try AppInfo(target)
       app = info
       icon = NSWorkspace.shared.icon(forFile: info.url.path)
+      title = binding.title == target ? info.name : binding.title
     case .script(let path, _):
       let expanded = (path as NSString).expandingTildeInPath
       guard expanded.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: expanded),
@@ -64,9 +77,11 @@ struct Entry {
       else { throw Failure("Expected an executable script at \(path)") }
       app = nil
       icon = symbol
+      title = binding.title
     case .command:
       app = nil
       icon = symbol
+      title = binding.title
     }
   }
 }
@@ -110,7 +125,8 @@ final class Actions: NSObject {
   func run(_ entry: Entry, from current: NSRunningApplication?) {
     if let app = entry.app {
       remember(current)
-      if let current, current.bundleIdentifier == app.bundleID {
+      // Only shortcuts toggle. Choosing an installed app by name always opens it.
+      if entry.binding != nil, let current, current.bundleIdentifier == app.bundleID {
         guard let previous = history.previous(before: current, isAlive: { !$0.isTerminated }) else {
           return
         }
@@ -125,12 +141,12 @@ final class Actions: NSObject {
           }
         }
       }
-    } else {
+    } else if let binding = entry.binding {
       do {
-        let process = try Self.process(for: entry.binding.action)
+        let process = try Self.process(for: binding.action)
         process.terminationHandler = { process in
           if process.terminationStatus != 0 {
-            report("\(entry.binding.shortcut.name) exited with status \(process.terminationStatus)")
+            report("\(binding.shortcut.name) exited with status \(process.terminationStatus)")
           }
         }
         try process.run()

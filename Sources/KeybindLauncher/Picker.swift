@@ -8,7 +8,12 @@ final class PickerState: ObservableObject {
   @Published var selection = 0
   @Published private(set) var matches: [Entry] = []
   var entries: [Entry] = []
+  private var installed: [Entry] = []
   var choose: ((Entry) -> Void)?
+
+  var selectedID: String? {
+    matches.indices.contains(selection) ? matches[selection].id : nil
+  }
 
   func toggleMode() {
     byKey.toggle()
@@ -26,7 +31,22 @@ final class PickerState: ObservableObject {
 
   func filter() {
     matches = Search.results(entries, query: query, byKey: byKey)
+    // Installed apps always follow the configured entries, and only once you type.
+    if !byKey, !query.allSatisfy(\.isWhitespace) {
+      let configured = Set(entries.compactMap { $0.app?.identity })
+      let others = installed.filter { $0.app.map { !configured.contains($0.identity) } ?? false }
+      matches += Search.results(others, query: query, byKey: false)
+    }
     selection = 0
+  }
+
+  /// Keeps the selected row when a scan finishes while the picker is in use.
+  func update(installed apps: [Entry]) {
+    guard apps.map(\.id) != installed.map(\.id) else { return }
+    let selected = selectedID
+    installed = apps
+    filter()
+    selection = matches.firstIndex { $0.id == selected } ?? 0
   }
 }
 
@@ -50,23 +70,23 @@ private struct PickerView: View {
       .font(.system(size: 19)).padding(.horizontal, 20).frame(height: 62)
       Divider()
       if state.matches.isEmpty {
-        Text("No matching shortcuts").foregroundStyle(.secondary).frame(height: 112)
+        Text(state.byKey ? "No matching shortcuts" : "No matching apps or actions")
+          .foregroundStyle(.secondary).frame(height: 112)
       } else {
         ScrollViewReader { reader in
           ScrollView {
-            VStack(spacing: 0) {
-              ForEach(Array(state.matches.enumerated()), id: \.element.binding.shortcut) {
-                i, entry in
-                row(entry, selected: i == state.selection)
-                  .id(i)
+            LazyVStack(spacing: 0) {
+              // Lazy rows go stale if their identity is an index instead of the entry.
+              ForEach(state.matches) { entry in
+                row(entry, selected: entry.id == state.selectedID)
               }
             }
           }
           .frame(height: CGFloat(min(8, state.matches.count)) * 48)
           .padding(8)
-          .onAppear { reader.scrollTo(state.selection) }
-          .onChange(of: state.selection) { _, i in reader.scrollTo(i) }
-          .onChange(of: state.query) { _, _ in reader.scrollTo(0) }
+          .onAppear { showSelection(reader) }
+          .onChange(of: state.selectedID) { _, _ in showSelection(reader) }
+          .onChange(of: state.query) { _, _ in showSelection(reader) }
         }
       }
       Divider()
@@ -82,6 +102,11 @@ private struct PickerView: View {
     }
     .frame(width: 590).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
     .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.13)))
+  }
+
+  // An optional ID never matches a row, so unwrap it first.
+  private func showSelection(_ reader: ScrollViewProxy) {
+    if let id = state.selectedID { reader.scrollTo(id) }
   }
 
   private func highlighted(_ title: String) -> Text {
@@ -112,7 +137,7 @@ private struct PickerView: View {
         highlighted(app.name).font(.callout).foregroundStyle(.secondary).lineLimit(1)
       }
       Spacer()
-      KeyCaps(shortcut: entry.binding.shortcut)
+      if let binding = entry.binding { KeyCaps(shortcut: binding.shortcut) }
     }
     .padding(.horizontal, 12).frame(height: 48)
     .background(
@@ -128,6 +153,7 @@ final class Picker: NSPanel {
   private(set) var origin: NSRunningApplication?
   private(set) var showingOverview = false
   private var returnToPicker = false
+  var opening: (() -> Void)?
 
   init() {
     super.init(
@@ -152,6 +178,7 @@ final class Picker: NSPanel {
     origin = NSWorkspace.shared.frontmostApplication
     state.byKey = false
     state.resetSearch()
+    opening?()
   }
 
   func showPicker() {

@@ -82,7 +82,7 @@ final class KeybindLauncherTests: XCTestCase {
     let entries = try config.bindings.map(Entry.init)
     let result = Search.results(entries, query: "max", byKey: false)
     XCTAssertEqual(result.map(\.title), ["Maximize (Raycast)"])
-    XCTAssertEqual(result.first?.binding.action, .script("/bin/echo", ["test"]))
+    XCTAssertEqual(result.first?.binding?.action, .script("/bin/echo", ["test"]))
     XCTAssertEqual(
       Search.results(entries, query: "opt f", byKey: true).map(\.title), result.map(\.title))
   }
@@ -163,6 +163,76 @@ final class KeybindLauncherTests: XCTestCase {
     state.query = "cmd+z"
     state.move(1)
     XCTAssertTrue(state.matches.isEmpty)
+  }
+
+  private func makeApp(_ path: String, id: String, in root: URL) throws {
+    let contents = root.appendingPathComponent(path + "/Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    let info = ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL"]
+    try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+      .write(to: contents.appendingPathComponent("Info.plist"))
+  }
+
+  private func scan(_ apps: InstalledApps) -> [Entry] {
+    let done = expectation(description: "scan")
+    var result = [Entry]()
+    apps.refresh {
+      result = $0
+      done.fulfill()
+    }
+    wait(for: [done], timeout: 10)
+    return result
+  }
+
+  func testInstalledAppsScan() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try makeApp("One/Sample.app", id: "test.sample", in: root)
+    try makeApp("Two/Sample.app", id: "test.sample", in: root)
+    try makeApp("One/Sample Beta.app", id: "test.sample", in: root)
+    try makeApp("One/Sample.app/Contents/Helper.app", id: "test.helper", in: root)
+    try FileManager.default.createDirectory(
+      at: root.appendingPathComponent("Broken.app"), withIntermediateDirectories: true)
+    // Home Manager links a whole folder of apps.
+    try makeApp("Store/Linked.app", id: "test.linked", in: root)
+    try FileManager.default.createSymbolicLink(
+      at: root.appendingPathComponent("One/Links"),
+      withDestinationURL: root.appendingPathComponent("Store"))
+
+    let apps = InstalledApps(folders: ["One", "Two", "Broken.app", "Missing"].map {
+      root.appendingPathComponent($0).path
+    })
+    XCTAssertEqual(scan(apps).map(\.title), ["Linked", "Sample", "Sample Beta"])
+    try makeApp("Two/Added.app", id: "test.added", in: root)
+    try FileManager.default.removeItem(at: root.appendingPathComponent("One/Sample Beta.app"))
+    XCTAssertEqual(scan(apps).map(\.title), ["Added", "Linked", "Sample"])
+  }
+
+  func testInstalledAppsFollowConfiguredEntries() throws {
+    let state = PickerState()
+    // A weak match on a configured entry still beats an exact installed name.
+    let config = try Config(
+      "[apps]\n'cmd+f'='Finder'\n[[bind]]\nkey='cmd+c'\ncommand='date'\ndescription='Chat less'")
+    state.entries = try config.bindings.map(Entry.init)
+    state.filter()
+    let installed = try ["Chess", "Calculator"].map {
+      try Entry(installedAt: "/System/Applications/\($0).app")
+    } + [Entry(installedAt: "/System/Library/CoreServices/Finder.app")]
+    state.update(installed: installed)
+    XCTAssertEqual(state.matches.map(\.title), ["Finder", "Chat less"])
+    state.query = "chess"
+    XCTAssertEqual(state.matches.map(\.title), ["Chat less", "Chess"])
+    state.query = "finder"
+    XCTAssertEqual(state.matches.count, 1)
+    XCTAssertNotNil(state.matches.first?.binding)
+    state.query = "c"
+    state.move(-1)
+    let selected = state.matches[state.selection].title
+    state.update(installed: installed.reversed())
+    XCTAssertEqual(state.matches[state.selection].title, selected)
+    state.toggleMode()
+    state.query = "c"
+    XCTAssertEqual(state.matches.map(\.title), ["Chat less"])
   }
 
   func testCommandAndLiteralScriptArguments() throws {

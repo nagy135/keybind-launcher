@@ -20,7 +20,7 @@ struct OverviewLayout {
     var sections = [Section]()
     var indices = [String: Int]()
     for entry in entries {
-      let name = entry.binding.group
+      guard let name = entry.binding?.group else { continue }
       if let index = indices[name] {
         sections[index].entries.append(entry)
       } else {
@@ -141,7 +141,7 @@ struct OverviewView: View {
                 Spacer()
                 Text(String(section.entries.count)).foregroundStyle(.secondary)
               }.frame(height: OverviewLayout.headingHeight)
-              ForEach(section.entries, id: \.binding.shortcut) { entry in
+              ForEach(section.entries) { entry in
                 row(entry).frame(maxHeight: .infinity)
               }
             }
@@ -175,7 +175,7 @@ struct OverviewView: View {
       Text(entry.title).font(.system(size: 15, weight: .medium))
         .lineLimit(1).minimumScaleFactor(0.5).help(entry.title)
       Spacer(minLength: 0)
-      KeyCaps(shortcut: entry.binding.shortcut, size: 21)
+      if let binding = entry.binding { KeyCaps(shortcut: binding.shortcut, size: 21) }
     }.frame(height: OverviewLayout.rowHeight)
   }
 }

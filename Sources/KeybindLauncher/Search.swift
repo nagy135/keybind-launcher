@@ -44,9 +44,9 @@ enum Search {
     let ranked: [(Entry, Int)] = entries.compactMap { entry in
       let rank: Int?
       if byKey {
-        rank = shortcutScore(query, entry.binding.shortcut)
+        rank = entry.binding.flatMap { shortcutScore(query, $0.shortcut) }
       } else {
-        rank = [entry.title, entry.app?.name, entry.binding.group].compactMap { $0 }
+        rank = [entry.title, entry.app?.name, entry.binding?.group].compactMap { $0 }
           .compactMap { match(query, in: $0)?.score }.max()
       }
       return rank.map { (entry, $0) }
